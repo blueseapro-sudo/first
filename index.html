@@ -134,7 +134,7 @@ summary{font-size:15px;color:#4a3fe0;padding:4px 2px}
   <ul class="how">
     <li><b>선택</b>내 유닛을 탭. 두 번 탭하면 화면의 같은 종류 전부</li>
     <li><b>이동과 공격</b>선택 후 땅을 탭하면 이동, 적을 탭하면 공격</li>
-    <li><b>채취</b>일꾼을 선택하고 광물을 탭</li>
+    <li><b>채취</b>일꾼을 선택하고 광물을 탭. 캔 광물은 걸어서 가장 가까운 우리 팀 본부에 넣음</li>
     <li><b>건설과 생산</b>일꾼은 건물을 짓고, 건물은 유닛을 생산</li>
     <li><b>시점</b>화면 끌기. 범위선택을 켜고 끌면 여러 유닛 선택</li>
     <li><b>색 구분</b>파랑은 나, 초록은 아군, 빨강은 적</li>
@@ -205,7 +205,7 @@ const TC=[{a:'#8fc0ff',b:'#3d7dff',d:'#2757c9'},{a:'#ffa59b',b:'#f2544b',d:'#b83
 /* P: players. ME: my index. HOSTING: this page runs the simulation (solo or room host). */
 let P=[],ME=0,HOSTING=true,DIFF=DIFFS.normal;
 let ents=[],byId=new Map(),minerals=[],fx=[],sel=[],time=0,over=null,place=null,boxMode=false,running=false;
-let nextId=1,lastAlert=-1e9,lastWaveMsg=-99,ping=null,idleIdx=0,mouse=null,uiSig='',hqs=[],deadIds=[],shotBuf=[],needCenter=false;
+let nextId=1,lastAlert=-1e9,lastWaveMsg=-99,ping=null,idleIdx=0,mouse=null,uiSig='',dropHq=[[],[]],deadIds=[],shotBuf=[],needCenter=false;
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const rel=e=>e.owner<0?-1:e.owner===ME?0:P[e.owner].side===P[ME].side?2:1;
@@ -315,6 +315,16 @@ function stepTo(u,x,y,dt,stop){
   u.dx=ex/ed;u.dy=ey/ed;u.x=nx;u.y=ny;u.ang=Math.atan2(ey,ex);u.moving=true;
   return false;
 }
+/* where a worker unloads: the finished HQ of its own team with the shortest walk (not the shortest straight line) */
+function pickDrop(u){
+  let b=null,bd=1e9;const uc=cellOf(u.x,u.y);
+  for(const h of dropHq[P[u.owner].side]){
+    let d=Math.hypot(h.x-u.x,h.y-u.y);
+    if(!lineClear(u.x,u.y,h.x,h.y)){const f=distField(cellOf(h.x,h.y));if(f){if(f[uc]===65535)continue;d=Math.max(d,f[uc]*TS*1.2)}}
+    if(d<bd){bd=d;b=h}
+  }
+  return b;
+}
 function updUnit(u,dt){
   const d=U[u.kind];u.cd=Math.max(0,u.cd-dt);u.moving=false;
   let o=u.order;
@@ -346,9 +356,10 @@ function updUnit(u,dt){
         o.phase=got?'return':'go';
       }
     }else{
-      const h=nearest(hqs[u.owner],u);
+      if(!o.hq||o.hq.hp<=0||time>=o.hqT){o.hq=pickDrop(u);o.hqT=time+1}
+      const h=o.hq;
       if(!h){u.order=null;return}
-      if(stepTo(u,h.x,h.y,dt,h.r+u.r+3)){P[u.owner].money+=u.carry;u.carry=0;o.phase='go'}
+      if(stepTo(u,h.x,h.y,dt,h.r+u.r+3)){P[u.owner].money+=u.carry;u.carry=0;o.phase='go';o.hq=null}
     }
   }else if(o.t==='build'){
     if(stepTo(u,o.x,o.y,dt,B[o.kind].r+u.r+4)){
@@ -557,7 +568,7 @@ function initSim(){
 let aiT=0,uiT=0;
 function update(dt){
   time+=dt;buildGrid();fieldBudget=4;
-  hqs=P.map(()=>[]);for(const e of ents)if(e.kind==='hq'&&e.done)hqs[e.owner].push(e);
+  dropHq=[[],[]];for(const e of ents)if(e.kind==='hq'&&e.done)dropHq[P[e.owner].side].push(e);
   const list=ents.slice();
   for(const e of list){
     if(e.hp<=0)continue;
