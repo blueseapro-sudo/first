@@ -138,7 +138,7 @@ summary{font-size:15px;color:#4a3fe0;padding:4px 2px}
   <p class="note" id="facInfo"></p>
   <div class="sec"><span class="n">2</span>판 설정</div>
   <div class="opt"><span>이름</span><input id="inName" maxlength="8" placeholder="찬" autocomplete="off"></div>
-  <div class="opt"><span>규모</span><div class="seg" id="segN"><button data-n="1">1대1</button><button data-n="2">2대2</button><button data-n="4">4대4</button><button data-n="8">8대8</button></div></div>
+  <div class="opt"><span>규모</span><div class="seg" id="segN"><button data-n="1">1대1</button><button data-n="2">2대2</button><button data-n="4">4대4</button><button data-n="8">8대8</button><button data-n="100">100대100</button></div></div>
   <div class="opt"><span>AI 난이도</span><div class="seg" id="segD"><button data-d="easy">쉬움</button><button data-d="normal">보통</button><button data-d="hard">어려움</button></div></div>
   <div class="sec g"><span class="n">3</span>시작 방식</div>
   <div class="row"><button id="bSolo">혼자 하기</button><button id="bHost">방 만들기</button></div>
@@ -282,7 +282,7 @@ const DIFFS={
   normal:{carry:8,first:230,gap:100,workers:11,second:240,size:5},
   hard:{carry:10,first:170,gap:80,workers:14,second:160,size:7}
 };
-const MAPS={1:[7200,4800,100],2:[9000,6000,100],4:[10800,7200,60],8:[13200,8800,40]};
+const MAPS={1:[7200,4800,100],2:[9000,6000,100],4:[10800,7200,60],8:[13200,8800,40],100:[20400,11400,14]};
 const OL='#5b3a29',SKIN=['#ffeedd','#f8cba8'],COLS=['#3d7dff','#f2544b','#1fae7f'];
 const TC=[{a:'#8fc0ff',b:'#3d7dff',d:'#2757c9'},{a:'#ffa59b',b:'#f2544b',d:'#b8322f'},{a:'#9fe8c9',b:'#2fbf8f',d:'#1c8a66'}];
 
@@ -325,15 +325,17 @@ function vnoise(x,y,sd){
   const a=h2(ix,iy,sd),b=h2(ix+1,iy,sd),c=h2(ix,iy+1,sd),d=h2(ix+1,iy+1,sd);
   return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v;
 }
+/* start slots per side: a few more than the players on small maps, so the start place can vary */
+const slotN=n=>n>8?n:n===8?10:n===4?6:n+2,sideX=n=>n>8?0.44:0.3;
 function basePos(side,i,n){
-  const cols=n>4?2:1,rows=Math.ceil(n/cols),x=700+(i%cols)*820,top=(BAND+3)*TS,y=top+(H-2*top)*(Math.floor(i/cols)+0.5)/rows;
+  const S=slotN(n),cols=S>16?10:S>6?2:1,rows=Math.ceil(S/cols),x=700+(i%cols)*820,top=(BAND+3)*TS,y=top+(H-2*top)*(Math.floor(i/cols)+0.5)/rows;
   return side===0?{x,y}:{x:W-x,y};
 }
 function clusterPos(n){
-  const m=Math.max(3,n+1),out=[],top=(BAND+3)*TS,span=H-2*top;
+  const m=Math.min(13,Math.max(3,n+1)),out=[],sx=sideX(n),top=(BAND+3)*TS,span=H-2*top;
   for(let j=0;j<m;j++){const y=top+span*(j+0.5)/m;if(Math.abs(y-H/2)>760)out.push({x:W/2,y})}
   for(const [dx,dy] of [[-600,0],[600,0],[0,-600],[0,600]])out.push({x:W/2+dx,y:H/2+dy,rich:1});
-  for(let j=1;j<m;j++){out.push({x:W*0.3,y:top+span*j/m});out.push({x:W*0.7,y:top+span*j/m})}
+  for(let j=1;j<m;j++){out.push({x:W*sx,y:top+span*j/m});out.push({x:W*(1-sx),y:top+span*j/m})}
   return out;
 }
 /* small islands in the top and bottom ocean, reachable only by air or sea */
@@ -355,16 +357,16 @@ function genTerrain(seed,n){
   const laneH=y=>{for(let x=600;x<=W-600;x+=TS/2)flat(x,clamp(y+wob(Math.min(x,W-x),150),top,H-top),TS*1.25,false)};
   const laneV=x=>{for(const xx of [x,W-x])for(let y=top;y<=H-top;y+=TS/2)flat(xx+(xx<W/2?1:-1)*wob(y,110),y,TS*1.25,false)};
   const ys=[],xs=[];
-  for(let i=0;i<n;i++){const b=basePos(0,i,n);if(!ys.includes(b.y))ys.push(b.y);if(!xs.includes(b.x))xs.push(b.x)}
+  for(let i=0;i<slotN(n);i++){const b=basePos(0,i,n);if(!ys.includes(b.y))ys.push(b.y);if(!xs.includes(b.x))xs.push(b.x)}
   for(const y of ys)laneH(y);
-  for(const x of xs.concat([W*0.3,W/2]))laneV(x);
+  for(const x of xs.concat([W*sideX(n),W/2]))laneV(x);
   for(const c of clusterPos(n))flat(c.x,c.y,220,false);
   flat(W/2,H/2,TS*9,false);
   for(let cy=0;cy<GH;cy++)for(let cx=0;cx<GW;cx++){
     if(Math.hypot((cx+0.5)*TS-W/2,(cy+0.5)*TS-H/2)<TS*4.2)terr[cy*GW+cx]=5;
     if(cx<OCEAN||cx>=GW-OCEAN||cy<BAND||cy>=GH-BAND)terr[cy*GW+cx]=3;
   }
-  for(let i=0;i<n;i++)for(const sd of [0,1]){const b=basePos(sd,i,n);flat(b.x,b.y,460,true)}
+  for(let i=0;i<slotN(n);i++)for(const sd of [0,1]){const b=basePos(sd,i,n);flat(b.x,b.y,460,true)}
   for(let cy=0;cy<GH;cy++)for(let cx=0;cx<GW;cx++)if(cx<OCEAN||cx>=GW-OCEAN)terr[cy*GW+cx]=3;
   for(const p of islandPos()){const ix=p.x/TS|0,iy=p.y/TS|0;for(let cy=iy-2;cy<iy+2;cy++)for(let cx=ix-3;cx<ix+3;cx++)terr[cy*GW+cx]=0}
   pm=[new Uint8Array(GW*GH),new Uint8Array(GW*GH),new Uint8Array(GW*GH),new Uint8Array(GW*GH).fill(1)];
@@ -395,7 +397,7 @@ function distField(L,tc){
       f[nn]=d;q[t++]=nn;
     }
   }
-  if(fields.size>150)fields.delete(fields.keys().next().value);
+  if(fields.size>(GW*GH>40000?300:150))fields.delete(fields.keys().next().value);
   fields.set(key,f);return f;
 }
 function lineClear(L,x0,y0,x1,y1){
@@ -456,7 +458,7 @@ function gatherOrder(u){
   ms.sort((a,b)=>a.d-b.d);
   /* skip minerals this unit cannot walk to (islands, across the sea) */
   let top=ms.slice(0,6);
-  if(L!==LA){const f=distField(L,cellOf(u.x,u.y));if(f)top=top.filter(o=>{const c=nearPass(L,cellOf(o.m.x,o.m.y),2);return c>=0&&f[c]<65535})}
+  if(L!==LA&&top[0].d>400){const f=distField(L,cellOf(u.x,u.y));if(f)top=top.filter(o=>{const c=nearPass(L,cellOf(o.m.x,o.m.y),2);return c>=0&&f[c]<65535})}
   if(!top.length)return null;
   top=top.slice(0,3);const pick=top[Math.floor(Math.random()*top.length)];
   return {t:'gather',target:(pick.d-top[0].d<120?pick:top[0]).m,phase:u.carry?'return':'go'};
@@ -491,27 +493,29 @@ function canPlace(kind,x,y,f){
     if(f===4&&t===3&&nearPass(LG,clamp(cy,0,GH-1)*GW+clamp(cx,0,GW-1),3)>=0)continue;
     return false;
   }
+  if(HOSTING&&running&&grid.size){let hit=false;near(x,y,r+60,e=>{if(!e.unit&&Math.hypot(e.x-x,e.y-y)<r+e.r+8)hit=true});return !hit}
   for(const e of ents)if(!e.unit&&Math.hypot(e.x-x,e.y-y)<r+e.r+8)return false;
   return true;
 }
 function tell(pid,s){if(pid===ME)toast(s);else if(P[pid]&&P[pid].conn)P[pid].conn.send({t:'toast',s})}
 /* where a new unit appears: beside the building, or for sea units the nearest water */
 function spawnPos(b,k){
-  const L=UD[k].L,dir=P[b.owner].side===0?1:-1,tx=b.rally?b.rally.x:b.x+dir*400,ty=b.rally?b.rally.y:b.y;
+  const L=UD[k].L,dir=b.x<W/2?1:-1,tx=b.rally?b.rally.x:b.x+dir*400,ty=b.rally?b.rally.y:b.y;
   const a=Math.atan2(ty-b.y,tx-b.x)+(Math.random()-0.5)*0.8,d=b.r+UD[k].r+4;
   let x=b.x+Math.cos(a)*d,y=b.y+Math.sin(a)*d;
   if(L!==LA&&!pm[L][cellOf(x,y)]){const c=nearPass(L,cellOf(b.x,b.y),L===LS?14:6);if(c<0)return null;x=cX(c);y=cY(c)}
   return {x,y,a,d};
 }
+const seaNear=b=>b.seaOK===undefined?(b.seaOK=nearPass(LS,cellOf(b.x,b.y),14)>=0):b.seaOK;
 function queueUnit(b,k){
   const d=UD[k],p=P[b.owner];
   if(!b.done)return'아직 건설 중입니다';
   if(b.queue.length>=5)return'대기열이 가득 찼습니다';
   if(p.money<d.cost)return'균열석이 부족합니다';
-  if(d.L===LS&&nearPass(LS,cellOf(b.x,b.y),14)<0)return d.name+'은(는) 바다 가까운 건물에서만 나옵니다';
-  const cap=supCap(b.owner);
-  if(supUsed(b.owner)+d.sup>cap)return cap>=SUPMAX?'보급 한도('+SUPMAX+')에 도달했습니다':'보급이 부족합니다. '+FAC[p.fac].bn.depot+'을(를) 지으세요';
-  p.money-=d.cost;b.queue.push(k);return true;
+  if(d.L===LS&&!seaNear(b))return d.name+'은(는) 바다 가까운 건물에서만 나옵니다';
+  const cap=p.cap;
+  if(p.used+d.sup>cap)return cap>=SUPMAX?'보급 한도('+SUPMAX+')에 도달했습니다':'보급이 부족합니다. '+FAC[p.fac].bn.depot+'을(를) 지으세요';
+  p.money-=d.cost;p.used+=d.sup;b.queue.push(k);return true;
 }
 function spawn(b,k){
   const s=spawnPos(b,k);if(!s){P[b.owner].money+=UD[k].cost;return}
@@ -582,7 +586,9 @@ function stepTo(u,x,y,dt,stop){
 /* where a worker unloads: the finished HQ of its own team with the shortest walk */
 function pickDrop(u){
   let b=null,bd=1e9;const uc=cellOf(u.x,u.y),L=u.L;
-  for(const h of dropHq[P[u.owner].side]){
+  let hs=dropHq[P[u.owner].side];
+  if(hs.length>3)hs=hs.map(h=>[Math.hypot(h.x-u.x,h.y-u.y),h]).sort((a,b)=>a[0]-b[0]).slice(0,3).map(o=>o[1]);
+  for(const h of hs){
     let d=Math.hypot(h.x-u.x,h.y-u.y);
     if(!lineClear(L,u.x,u.y,h.x,h.y)){const f=distField(L,cellOf(h.x,h.y));if(f){if(f[uc]===65535)continue;d=Math.max(d,f[uc]*TS*1.2)}}
     if(d<bd){bd=d;b=h}
@@ -663,7 +669,7 @@ function collide(dt){
   }
 }
 function aiBuild(pid,kind,hq){
-  const a0=P[pid].side===0?0:Math.PI;
+  const a0=hq.x<W/2?0:Math.PI;
   for(let i=0;i<40;i++){
     const a=a0+(Math.random()-0.5)*3,d=110+Math.random()*220,x=hq.x+Math.cos(a)*d,y=hq.y+Math.sin(a)*d;
     if(canPlace(kind,x,y,-1)){P[pid].money-=B[kind].cost;addBuilding(pid,kind,x,y,false);return true}
@@ -672,7 +678,7 @@ function aiBuild(pid,kind,hq){
 }
 function aiPlayer(pid,o,targets,foeSea){
   const p=P[pid],s=p.aiS,f=p.fac,hq=o.b.find(e=>e.kind==='hq'&&e.done);
-  for(const w of o.w)if(!w.order)w.order=gatherOrder(w);
+  for(const w of o.w)if(!w.order&&(w.gT||0)<=time){w.order=gatherOrder(w);w.gT=time+3+Math.random()*4}
   const pending=k=>o.b.some(b=>b.kind===k&&!b.done),count=k=>o.b.filter(b=>b.kind===k).length;
   if(hq){
     if(o.w.length<Math.max(6,Math.min(DIFF.workers,SUPMAX*0.3|0))&&!hq.queue.length)queueUnit(hq,FAC[f].wk);
@@ -686,7 +692,7 @@ function aiPlayer(pid,o,targets,foeSea){
   for(const b of o.b){
     if(!b.done||b.queue.length>=2||(b.kind!=='bar'&&b.kind!=='fac'))continue;
     let list=makes(f,b.kind).filter(k=>UD[k].cost<=p.money);
-    list=list.filter(k=>UD[k].L!==LS||(nearPass(LS,cellOf(b.x,b.y),14)>=0&&(UD[k].tg.includes('g')||foeSea)));
+    list=list.filter(k=>UD[k].L!==LS||(seaNear(b)&&(UD[k].tg.includes('g')||foeSea)));
     if(list.length)queueUnit(b,list[Math.floor(Math.random()*list.length)]);
   }
   if(time>=s.nextWave&&o.a.length>=Math.min(s.size,SUPMAX*0.5)){
@@ -709,7 +715,7 @@ function aiTick(){
 }
 function base(owner,x,y){
   addBuilding(owner,'hq',x,y,true);
-  const a0=P[owner].side===0?Math.PI:0,wk=FAC[P[owner].fac].wk;
+  const a0=x<W/2?Math.PI:0,wk=FAC[P[owner].fac].wk;
   for(let i=0;i<8;i++){const a=a0+(i-3.5)*0.24;addMineral(x+Math.cos(a)*190,y+Math.sin(a)*190)}
   for(let i=0;i<4;i++){const a=a0+Math.PI+(i-1.5)*0.5;addUnit(owner,wk,x+Math.cos(a)*70,y+Math.sin(a)*70)}
 }
@@ -718,10 +724,12 @@ function setMap(n){const m=MAPS[n]||MAPS[1];W=m[0];H=m[1];SUPMAX=m[2]}
 function resetWorld(){ents=[];byId=new Map();minerals=[];fx=[];sel=[];time=0;over=null;place=null;nextId=1;deadIds=[];shotBuf=[];ping=null;uiSig='';lastAlert=-1e9;lastWaveMsg=-99;paused=false}
 function initSim(){
   resetWorld();
-  const n=P.length/2,cnt=[0,0];genTerrain(mapSeed,n);
+  const n=P.length/2,cnt=[0,0],S=slotN(n),flip=Math.random()<0.5;genTerrain(mapSeed,n);
+  /* random start: each team's players are dealt random slots, and the teams may swap left and right */
+  const order=[0,1].map(()=>{const a=[...Array(S).keys()];for(let i=S-1;i>0;i--){const j=Math.random()*(i+1)|0,t=a[i];a[i]=a[j];a[j]=t}return a});
   P.forEach((p,i)=>{
     p.money=100;p.used=0;p.cap=0;p.alive=true;p.aiS={nextWave:DIFF.first+Math.random()*40,size:DIFF.size};
-    const b=basePos(p.side,cnt[p.side]++,n);p.bx=b.x;p.by=b.y;base(i,b.x,b.y);
+    const b=basePos(flip?1-p.side:p.side,order[p.side][cnt[p.side]++],n);p.bx=b.x;p.by=b.y;base(i,b.x,b.y);
   });
   for(const c of clusterPos(n))cluster(c.x,c.y,c.rich?2500:1500);
   for(const p of islandPos())for(let i=0;i<4;i++)addMineral(p.x-70+i*36,p.y-55,3000);
@@ -778,7 +786,7 @@ function doAct(pid,a){
   }else if(a.k==='queue'){
     const b=byId.get(a.bid);
     if(!b||b.owner!==pid||!b.bld||!makes(P[pid].fac,b.kind).includes(a.kind))return;
-    const r=queueUnit(b,a.kind);if(r!==true)tell(pid,r);
+    calcSup();const r=queueUnit(b,a.kind);if(r!==true)tell(pid,r);
   }
 }
 function send(a){if(HOSTING)doAct(ME,a);else if(netC)netC.send({t:'a',a})}
@@ -819,6 +827,10 @@ addEventListener('pagehide',()=>logEnd('창 닫음',true));
 const LOCAL=location.hash==='#local';   /* same-browser tabs, used for testing */
 const SLOTS=12,rid=k=>'timerift-r'+k;
 let netH=null,netC=null,lob=null,remotes=0,snapT=0,fullT=0,roomNo=0,cfg={n:1,diff:'normal',fac:0};
+let TOK='';try{TOK=localStorage.getItem('riftTok')||''}catch(_){}
+if(TOK.length<12){TOK=Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2)+Date.now().toString(36);try{localStorage.setItem('riftTok',TOK)}catch(_){}}
+/* a player who was in a started game may come back to their seat; the seat is found by this private token */
+const seatOf=tok=>typeof tok==='string'&&tok.length>=12&&running?P.findIndex(p=>p.h&&!p.h.me&&p.h.tok===tok):-1;
 let rooms=new Map(),browse=null,listMsg='',roomsHtml='';
 function mkConn(sendFn){const h={};return{send:sendFn,on(k,f){h[k]=f},emit(k,d){if(h[k])h[k](d)}}}
 function netHost(code,onConn,onReady,onErr){
@@ -882,11 +894,16 @@ function hostConn(c){
   let h=null;
   c.on('data',m=>{
     if(!m||typeof m!=='object')return;
-    if(m.t==='info?'){if(lob)c.send({t:'info',name:lob.humans[0].name,n:lob.n,h:lob.humans.length,started:running});return}
+    if(m.t==='info?'){if(lob)c.send({t:'info',name:lob.humans[0].name,n:lob.n,h:lob.humans.length,started:running,back:seatOf(m.tok)>=0});return}
     if(m.t==='hello'&&!h){
+      const seat=seatOf(m.tok);
+      if(seat>=0){
+        const p=P[seat];h=p.h;h.conn=c;p.conn=c;p.ai=false;remotes=P.filter(q=>q.conn).length;
+        c.send({t:'start',n:P.length/2,seed:mapSeed,players:pubPlayers(),you:seat,back:1});fullT=9;snapT=9;toast(h.name+' 님이 돌아왔습니다');return;
+      }
       if(!lob||running||lob.humans.length>=lob.n*2){c.send({t:'full'});return}
       const c0=lob.humans.filter(x=>x.side===0).length,c1=lob.humans.length-c0;
-      h={name:String(m.name||'손님').slice(0,8),side:c0<=c1&&c0<lob.n?0:1,fac:clamp(m.fac|0,0,4),conn:c};
+      h={name:String(m.name||'손님').slice(0,8),side:c0<=c1&&c0<lob.n?0:1,fac:clamp(m.fac|0,0,4),conn:c,tok:String(m.tok||'').slice(0,60)};
       lob.humans.push(h);pushLobby();
     }else if(m.t==='side'&&h&&!running){
       if(lob.humans.filter(x=>x.side===1-h.side).length<lob.n){h.side=1-h.side;pushLobby()}
@@ -895,7 +912,7 @@ function hostConn(c){
   });
   c.on('close',()=>{
     if(!h)return;
-    if(running&&h.pid!==undefined&&P[h.pid]){P[h.pid].ai=true;P[h.pid].conn=null;remotes=P.filter(p=>p.conn).length;toast(h.name+' 님이 나갔습니다. AI가 이어받습니다')}
+    if(running&&h.pid!==undefined&&P[h.pid]){if(P[h.pid].conn!==c){h=null;return}P[h.pid].ai=true;P[h.pid].conn=null;remotes=P.filter(p=>p.conn).length;toast(h.name+' 님이 나갔습니다. AI가 이어받습니다')}
     else if(lob){lob.humans=lob.humans.filter(x=>x!==h);pushLobby()}
     h=null;
   });
@@ -916,12 +933,12 @@ function hostRoom(k){
 function setRooms(m){rooms=new Map([...m].sort((a,b)=>a[0]-b[0]));listMsg='';renderRooms()}
 function netProbe(){
   if(running||lob||netC)return;
-  const found=new Map(),got=(k,d)=>{if(d&&d.t==='info'){found.set(k,{name:String(d.name||'').slice(0,8),n:(+d.n|0)||1,h:+d.h|0,started:!!d.started});setRooms(found)}};
+  const found=new Map(),got=(k,d)=>{if(d&&d.t==='info'){found.set(k,{name:String(d.name||'').slice(0,8),n:(+d.n|0)||1,h:+d.h|0,started:!!d.started,back:!!d.back});setRooms(found)}};
   if(LOCAL){
     for(let k=1;k<=SLOTS;k++){
       const bc=new BroadcastChannel(rid(k)),id='p'+Math.random().toString(36).slice(2);
       bc.onmessage=ev=>{const m=ev.data;if(m.to===id)got(k,m.d)};
-      bc.postMessage({to:'host',from:id,d:{t:'info?'}});setTimeout(()=>bc.close(),600);
+      bc.postMessage({to:'host',from:id,d:{t:'info?',tok:TOK}});setTimeout(()=>bc.close(),600);
     }
     setTimeout(()=>setRooms(found),650);return;
   }
@@ -934,7 +951,7 @@ function netProbe(){
   if(!browse.open){if(browse.disconnected)try{browse.reconnect()}catch(_){}return}
   for(let k=1;k<=SLOTS;k++){
     const dc=browse.connect(rid(k),{reliable:true}),shut=()=>{try{dc.close()}catch(_){}};
-    dc.on('open',()=>dc.send({t:'info?'}));dc.on('data',d=>{got(k,d);shut()});dc.on('error',()=>{});setTimeout(shut,4000);
+    dc.on('open',()=>dc.send({t:'info?',tok:TOK}));dc.on('data',d=>{got(k,d);shut()});dc.on('error',()=>{});setTimeout(shut,4000);
   }
   setTimeout(()=>{if(!running&&!lob&&!netC)setRooms(found)},4200);
 }
@@ -942,7 +959,7 @@ function renderRooms(){
   let html;
   if(listMsg)html='<li class="none">'+listMsg+'</li>';
   else if(!rooms.size)html='<li class="none">열린 방이 없습니다. 방 만들기를 눌러 보세요.</li>';
-  else html=[...rooms].map(([k,r])=>'<li><span><b>'+k+'번 방</b>'+esc(r.name)+' · '+r.n+'대'+r.n+' · 사람 '+r.h+'/'+r.n*2+'</span>'+(r.started?'<i>게임 중</i>':r.h>=r.n*2?'<i>가득 참</i>':'<button data-r="'+k+'">참가</button>')+'</li>').join('');
+  else html=[...rooms].map(([k,r])=>'<li><span><b>'+k+'번 방</b>'+esc(r.name)+' · '+r.n+'대'+r.n+' · 사람 '+r.h+'/'+r.n*2+'</span>'+(r.back?'<button data-r="'+k+'">다시 들어가기</button>':r.started?'<i>게임 중</i>':r.h>=r.n*2?'<i>가득 참</i>':'<button data-r="'+k+'">참가</button>')+'</li>').join('');
   if(html!==roomsHtml){roomsHtml=html;$('rooms').innerHTML=html}
 }
 const pubPlayers=()=>P.map(p=>({name:p.name,side:p.side,fac:p.fac}));
@@ -964,7 +981,7 @@ function startRoom(){
 function joinRoom(k){
   if(!netOK())return;
   leaveRoom();roomNo=k;toast(k+'번 방에 들어가는 중');
-  netC=netJoin(rid(k),()=>netC.send({t:'hello',name:myName(),fac:cfg.fac}),onHostData,()=>{if(!netC)return;const was=running;running=false;closePM();logEnd('연결 끊김');leaveRoom();toast('방장과 연결이 끊겼습니다');if(was)showMenu('방장과 연결이 끊겼습니다')},netErr);
+  netC=netJoin(rid(k),()=>netC.send({t:'hello',name:myName(),fac:cfg.fac,tok:TOK}),onHostData,()=>{if(!netC)return;const was=running;running=false;closePM();logEnd('연결 끊김');leaveRoom();toast('방장과 연결이 끊겼습니다');if(was)showMenu('방장과 연결이 끊겼습니다')},netErr);
 }
 function onHostData(d){
   if(d instanceof ArrayBuffer){if(running)applySnap(d);return}
@@ -979,7 +996,7 @@ function onHostData(d){
     P=d.players.map(p=>({name:String(p.name),side:p.side?1:0,fac:clamp(p.fac|0,0,4),ai:false,money:0,used:0,cap:0,alive:true}));ME=d.you;
     genTerrain(+d.seed|0,MAPS[d.n]?d.n:1);
     needCenter=true;running=true;showGame();refreshUI();logStart('참가');
-    if(again)toast('게임을 다시 시작합니다');else showIntro();
+    if(d.back)toast('게임에 다시 들어왔습니다');else if(again)toast('게임을 다시 시작합니다');else showIntro();
   }else if(d.t==='over')end(d.side);
 }
 function leaveRoom(){
@@ -997,27 +1014,27 @@ function encodeSnap(full,side){
     else if(P[e.owner].side===side||fg[cellOf(e.x,e.y)]===2)list.push(e);
   }
   const shots=shotBuf.filter(s=>fg[cellOf(s[2],s[3])]===2||fg[cellOf(s[0],s[1])]===2),ns=shots.length,nd=deadIds.length;
-  const buf=new ArrayBuffer(8+P.length*5+2+list.length*17+2+nd*2+1+ns*9),v=new DataView(buf);let o=0;
+  const buf=new ArrayBuffer(8+P.length*5+2+list.length*19+2+nd*4+1+ns*9),v=new DataView(buf);let o=0;
   v.setUint8(o++,1);v.setUint8(o++,full?1:0);v.setFloat32(o,time);o+=4;v.setUint8(o++,speed);v.setUint8(o++,P.length);
   for(const p of P){v.setUint16(o,Math.min(65535,p.money|0));v.setUint8(o+2,Math.min(255,p.used));v.setUint8(o+3,p.cap);v.setUint8(o+4,p.alive?1:0);o+=5}
   v.setUint16(o,list.length);o+=2;
   for(const e of list){
-    v.setUint16(o,e.id&65535);v.setUint8(o+2,KI[e.kind]);v.setUint8(o+3,e.owner<0?255:e.owner);
-    v.setUint16(o+4,e.x*4);v.setUint16(o+6,e.y*4);v.setUint16(o+8,e.res?Math.max(0,e.amt):Math.max(0,Math.ceil(e.hp)));
-    v.setInt8(o+10,norm(e.ang));
+    v.setUint32(o,e.id);v.setUint8(o+4,KI[e.kind]);v.setUint8(o+5,e.owner<0?255:e.owner);
+    v.setUint16(o+6,e.x*2);v.setUint16(o+8,e.y*2);v.setUint16(o+10,e.res?Math.max(0,e.amt):Math.max(0,Math.ceil(e.hp)));
+    v.setInt8(o+12,norm(e.ang));
     let f=0;
     if(e.unit){
       if(e.moving)f|=1;if(e.carry)f|=2;if(!e.order)f|=16;
-      if(e.order&&e.order.t==='build'){f|=8;v.setUint8(o+12,KI[e.order.kind]);v.setUint16(o+13,e.order.x);v.setUint16(o+15,e.order.y)}
+      if(e.order&&e.order.t==='build'){f|=8;v.setUint8(o+14,KI[e.order.kind]);v.setUint16(o+15,e.order.x);v.setUint16(o+17,e.order.y)}
     }else if(e.bld){
-      if(e.done)f|=4;v.setUint8(o+12,e.prog*255);const q=e.queue;
-      v.setUint8(o+13,q.length);v.setUint8(o+14,q.length?KI[q[0]]:255);v.setUint8(o+15,q.length?Math.min(255,e.qt/UD[q[0]].time*255):0);
+      if(e.done)f|=4;v.setUint8(o+14,e.prog*255);const q=e.queue;
+      v.setUint8(o+15,q.length);v.setUint8(o+16,q.length?KI[q[0]]:255);v.setUint8(o+17,q.length?Math.min(255,e.qt/UD[q[0]].time*255):0);
     }else if(e.max>1500)f|=32;
-    v.setUint8(o+11,f);o+=17;
+    v.setUint8(o+13,f);o+=19;
   }
-  v.setUint16(o,nd);o+=2;for(const id of deadIds){v.setUint16(o,id&65535);o+=2}
+  v.setUint16(o,nd);o+=2;for(const id of deadIds){v.setUint32(o,id);o+=4}
   v.setUint8(o++,ns);
-  for(const s of shots){v.setUint16(o,s[0]*4);v.setUint16(o+2,s[1]*4);v.setUint16(o+4,s[2]*4);v.setUint16(o+6,s[3]*4);v.setUint8(o+8,s[4]|(s[5]+1)<<1);o+=9}
+  for(const s of shots){v.setUint16(o,s[0]*2);v.setUint16(o+2,s[1]*2);v.setUint16(o+4,s[2]*2);v.setUint16(o+6,s[3]*2);v.setUint8(o+8,s[4]|(s[5]+1)<<1);o+=9}
   return buf;
 }
 function applySnap(buf){
@@ -1027,7 +1044,7 @@ function applySnap(buf){
   for(let i=0;i<np;i++){const p=P[i];if(p){p.money=v.getUint16(o);p.used=v.getUint8(o+2);p.cap=v.getUint8(o+3);p.alive=!!v.getUint8(o+4)}o+=5}
   const n=v.getUint16(o);o+=2;const got=new Set();let changed=false;
   for(let i=0;i<n;i++){
-    const id=v.getUint16(o),kind=KINDS[v.getUint8(o+2)],ow=v.getUint8(o+3),x=v.getUint16(o+4)/4,y=v.getUint16(o+6)/4,hp=v.getUint16(o+8),f=v.getUint8(o+11);
+    const id=v.getUint32(o),kind=KINDS[v.getUint8(o+4)],ow=v.getUint8(o+5),x=v.getUint16(o+6)/2,y=v.getUint16(o+8)/2,hp=v.getUint16(o+10),f=v.getUint8(o+13);
     let e=byId.get(id);
     if(!e){
       e={id,kind,owner:ow===255?-1:ow,x,y};
@@ -1039,29 +1056,29 @@ function applySnap(buf){
     e.tx=x;e.ty=y;if(!e.unit){e.x=x;e.y=y}
     if(e.res)e.amt=hp;
     else{if(e.owner===ME&&hp<e.hp&&(e.bld||isW(e)))alertAt(x,y);e.hp=hp}
-    e.ang=v.getInt8(o+10)/127*Math.PI;
+    e.ang=v.getInt8(o+12)/127*Math.PI;
     if(e.unit){
       e.moving=!!(f&1);e.carry=f&2;e.idle=!!(f&16);
-      e.site=f&8?{kind:KINDS[v.getUint8(o+12)],x:v.getUint16(o+13),y:v.getUint16(o+15)}:null;
+      e.site=f&8?{kind:KINDS[v.getUint8(o+14)],x:v.getUint16(o+15),y:v.getUint16(o+17)}:null;
     }else if(e.bld){
       const dn=!!(f&4);if(dn&&e.done===false&&e.owner===ME)toast(ename(e)+' 완성');
-      e.done=dn;e.prog=v.getUint8(o+12)/255;e.ql=v.getUint8(o+13);const qk=v.getUint8(o+14);e.qk=qk===255?null:KINDS[qk];e.qp=v.getUint8(o+15)/255;
+      e.done=dn;e.prog=v.getUint8(o+14)/255;e.ql=v.getUint8(o+15);const qk=v.getUint8(o+16);e.qk=qk===255?null:KINDS[qk];e.qp=v.getUint8(o+17)/255;
     }
-    got.add(id);o+=17;
+    got.add(id);o+=19;
   }
   const nd=v.getUint16(o);o+=2;
-  for(let i=0;i<nd;i++){const e=byId.get(v.getUint16(o));o+=2;if(e){e.hp=0;byId.delete(e.id);if(!e.res)fx.push({t:'boom',x:e.x,y:e.y,r:e.r,life:0.4});changed=true}}
+  for(let i=0;i<nd;i++){const e=byId.get(v.getUint32(o));o+=4;if(e){e.hp=0;byId.delete(e.id);if(!e.res)fx.push({t:'boom',x:e.x,y:e.y,r:e.r,life:0.4});changed=true}}
   /* anything not in this snapshot has left our sight (minerals only come in full snapshots) */
   for(const [id,e] of byId)if(!got.has(id)&&(full||!e.res)){e.hp=0;byId.delete(id);changed=true}
   const ns=v.getUint8(o++);
-  for(let i=0;i<ns;i++){const b=v.getUint8(o+8);addShot(v.getUint16(o)/4,v.getUint16(o+2)/4,v.getUint16(o+4)/4,v.getUint16(o+6)/4,b&1,(b>>1)-1);o+=9}
+  for(let i=0;i<ns;i++){const b=v.getUint8(o+8);addShot(v.getUint16(o)/2,v.getUint16(o+2)/2,v.getUint16(o+4)/2,v.getUint16(o+6)/2,b&1,(b>>1)-1);o+=9}
   if(changed){ents=[...byId.values()];sel=sel.filter(e=>e.hp>0)}
   if(needCenter){const h=ents.find(e=>e.owner===ME&&e.kind==='hq');if(h){needCenter=false;centerOn(h.x,h.y);calcFog()}}
 }
 function netTick(dt){
   if(!remotes){deadIds.length=0;shotBuf.length=0;return}
   snapT+=dt;fullT+=dt;
-  if(snapT<(ents.length>500?0.16:0.1))return;
+  if(snapT<(ents.length>2500?0.3:ents.length>500?0.16:0.1))return;
   snapT=0;calcSup();
   const full=fullT>=2;if(full)fullT=0;
   const bufs=[null,null];
@@ -1480,7 +1497,7 @@ function drawMini(){
   for(const e of ents){
     if(!seen(e))continue;
     mctx.fillStyle=e.res?'#1fa8d8':COLS[rel(e)];
-    const z=e.bld?Math.max(5,e.r*s*2):e.res?2:e.owner===ME?3.5:3;mctx.fillRect(e.x*s-z/2,e.y*s-z/2,z,z);
+    const z=e.bld?Math.max(W>15000?3:5,e.r*s*2):e.res?2:e.owner===ME?3.5:3;mctx.fillRect(e.x*s-z/2,e.y*s-z/2,z,z);
   }
   mctx.fillStyle=COLS[1];for(const g of ghosts.values())if(fog[mySide()][cellOf(g.x,g.y)]!==2)mctx.fillRect(g.x*s-2.5,g.y*s-2.5,5,5);
   mctx.imageSmoothingEnabled=true;mctx.drawImage(fogCv,0,0,264,176);
@@ -1517,6 +1534,7 @@ function renderLobby(d,isHost){
     const hs=d.list.map((h,i)=>({h,i})).filter(x=>x.h.side===s);let html='';
     for(let i=0;i<d.n;i++){
       const x=hs[i];
+      if(!x&&d.n>8){html+='<li class="ai">AI '+(d.n-i)+'명</li>';break}
       html+=x?'<li class="'+(x.i===d.you?'me':'')+'">'+esc(x.h.name)+' · '+FAC[clamp(x.h.fac|0,0,4)].name+(x.h.host?' (방장)':'')+'</li>':'<li class="ai">AI</li>';
     }
     $(s?'lbB':'lbA').innerHTML=html;
@@ -1706,7 +1724,7 @@ function frame(ts){
   if(running){
     const kx=(keys.ArrowRight||keys.d?1:0)-(keys.ArrowLeft||keys.a?1:0),ky=(keys.ArrowDown||keys.s?1:0)-(keys.ArrowUp||keys.w?1:0);
     if(kx||ky){cam.x+=kx*900*dt;cam.y+=ky*900*dt;clampCam()}
-    if(HOSTING){if(!paused)for(let i=0;i<speed&&running;i++)update(dt);if(running){syncView();fogT+=dt;if(fogT>=0.2){fogT=0;calcFog()}netTick(dt)}}
+    if(HOSTING){if(!paused){const t0=performance.now();for(let i=0;i<speed&&running&&(!i||performance.now()-t0<14);i++)update(dt)}if(running){syncView();fogT+=dt;if(fogT>=0.2){fogT=0;calcFog()}netTick(dt)}}
     else{
       const k=Math.min(1,dt*14);for(const e of ents)if(e.unit){e.x+=(e.tx-e.x)*k;e.y+=(e.ty-e.y)*k}
       fogT+=dt;if(fogT>=0.2){fogT=0;calcFog()}
